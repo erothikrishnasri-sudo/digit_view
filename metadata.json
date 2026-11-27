@@ -1,0 +1,6 @@
+{
+  "name": "Handwritten Digit Recognition",
+  "description": "AI-Powered Numerical Extraction for live handwritten digits, uploaded images, scanned documents, and bank passbook ledgers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
