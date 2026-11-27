@@ -120,11 +120,14 @@ export function DrawRecognizeView({
   }, [onSuccess]);
 
   const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current!;
+    const canvas = canvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
+    const w = rect.width || CANVAS_W;
+    const h = rect.height || CANVAS_H;
     return {
-      x: ((e.clientX - rect.left) / rect.width) * CANVAS_W,
-      y: ((e.clientY - rect.top) / rect.height) * CANVAS_H,
+      x: ((e.clientX - rect.left) / w) * CANVAS_W,
+      y: ((e.clientY - rect.top) / h) * CANVAS_H,
     };
   };
 
@@ -236,7 +239,7 @@ export function DrawRecognizeView({
     onVerifyAccuracy(accurate);
   };
 
-  const sortedProbs = result?.digitProbabilities
+  const sortedProbs = Array.isArray(result?.digitProbabilities)
     ? [...result.digitProbabilities].sort((a, b) => Number(a.digit) - Number(b.digit))
     : [];
 
@@ -382,7 +385,7 @@ export function DrawRecognizeView({
                     <img
                       src={patch.dataUrl}
                       alt={`Normalized 28x28 digit segment ${patch.index + 1}`}
-                      className="w-11 h-11 rounded border border-slate-300 image-rendering-pixelated"
+                      className="w-11 h-11 rounded border border-slate-300 [image-rendering:pixelated]"
                     />
                     <span className="font-mono text-[11px] tabular-nums text-slate-500">
                       #{patch.index + 1}

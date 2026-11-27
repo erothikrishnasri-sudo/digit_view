@@ -1,4 +1,3 @@
-import ExcelJS from 'exceljs';
 import type { ExtractedDocumentNumber, PassbookMetadata, PassbookRow } from '../types/recognition';
 
 function escapeCsvCell(value: string | number): string {
@@ -82,6 +81,11 @@ export async function exportPassbookToExcel(
   rows: PassbookRow[],
   metadata?: PassbookMetadata
 ): Promise<void> {
+  // Dynamically load exceljs only on export so initial page startup stays fast and resilient
+  const excelMod = await import('exceljs');
+  const ExcelJS =
+    (excelMod as unknown as { default?: typeof import('exceljs') }).default ?? excelMod;
+
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Handwritten Digit Recognition System';
   workbook.created = new Date();

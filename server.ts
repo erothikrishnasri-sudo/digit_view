@@ -125,6 +125,25 @@ function handleApiError(res: Response, error: unknown): void {
   });
 }
 
+function safeParseJson<T>(raw: string | undefined, fallbackError: string): T {
+  try {
+    return JSON.parse((raw ?? '{}').trim()) as T;
+  } catch {
+    const err = new Error(fallbackError) as Error & { status?: number };
+    err.status = 502;
+    throw err;
+  }
+}
+
+app.get('/api/health', (_req: Request, res: Response) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  const apiConfigured = Boolean(
+    apiKey && apiKey.trim() !== '' && apiKey !== 'MY_GEMINI_API_KEY'
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, apiConfigured });
+});
+
 // 1. Live Drawing & Single/Multi-Digit Recognition
 app.post('/api/recognize/digits', async (req: Request, res: Response) => {
   try {
@@ -207,7 +226,10 @@ app.post('/api/recognize/digits', async (req: Request, res: Response) => {
       })
     );
 
-    const parsed = JSON.parse((result.text ?? '{}').trim());
+    const parsed = safeParseJson<Record<string, unknown>>(
+      result.text,
+      'Recognition engine returned an invalid JSON response.'
+    );
     res.json(parsed);
   } catch (error) {
     handleApiError(res, error);
@@ -275,7 +297,10 @@ app.post('/api/recognize/document', async (req: Request, res: Response) => {
       })
     );
 
-    const parsed = JSON.parse((result.text ?? '{}').trim());
+    const parsed = safeParseJson<Record<string, unknown>>(
+      result.text,
+      'Document recognition engine returned an invalid JSON response.'
+    );
     res.json(parsed);
   } catch (error) {
     handleApiError(res, error);
@@ -376,7 +401,10 @@ app.post('/api/recognize/passbook', async (req: Request, res: Response) => {
       })
     );
 
-    const parsed = JSON.parse((result.text ?? '{}').trim());
+    const parsed = safeParseJson<Record<string, unknown>>(
+      result.text,
+      'Passbook recognition engine returned an invalid JSON response.'
+    );
     if (Array.isArray(parsed.rows)) {
       parsed.rows = parsed.rows.map((r: Record<string, unknown>, idx: number) => ({
         ...r,
@@ -388,6 +416,10 @@ app.post('/api/recognize/passbook', async (req: Request, res: Response) => {
   } catch (error) {
     handleApiError(res, error);
   }
+});
+
+app.use('/api', (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
 });
 
 async function startServer() {

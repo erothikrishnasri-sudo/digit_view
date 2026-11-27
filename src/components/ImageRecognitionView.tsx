@@ -162,7 +162,19 @@ export function ImageRecognitionView({ onSuccess }: ImageRecognitionViewProps) {
         scanMode,
       });
 
-      if (!res.hasNumbers || res.extractedNumbers.length === 0) {
+      const extracted = Array.isArray(res?.extractedNumbers)
+        ? res.extractedNumbers.map((item, idx) => ({
+            ...item,
+            id: item.id || `num-${Date.now()}-${idx}`,
+            value: String(item.value ?? ''),
+            label: item.label || `Number #${idx + 1}`,
+            sourceType: item.sourceType || 'mixed',
+            confidence: typeof item.confidence === 'number' ? item.confidence : 0,
+            box: Array.isArray(item.box) && item.box.length === 4 ? item.box : ([0, 0, 0, 0] as [number, number, number, number]),
+          }))
+        : [];
+
+      if (!res?.hasNumbers || extracted.length === 0) {
         setResult(res);
         setItems([]);
         setError('No readable numbers were found in the image. Try adjusting rotation, crop, or contrast.');
@@ -170,17 +182,17 @@ export function ImageRecognitionView({ onSuccess }: ImageRecognitionViewProps) {
       }
 
       setResult(res);
-      setItems(res.extractedNumbers);
+      setItems(extracted);
 
-      const summaryValues = res.extractedNumbers
+      const summaryValues = extracted
         .slice(0, 4)
         .map((n) => n.value)
         .join(', ');
       onSuccess(
         scanMode,
         summaryValues || 'Extracted numbers',
-        res.extractedNumbers.length,
-        res.overallConfidence
+        extracted.length,
+        typeof res.overallConfidence === 'number' ? res.overallConfidence : 0
       );
     } catch (err) {
       setError(

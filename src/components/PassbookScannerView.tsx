@@ -141,18 +141,33 @@ export function PassbookScannerView({
         mimeType: processed.mimeType,
       });
 
-      setScanResult(res);
-      setRows(res.rows || []);
+      const safeRows = Array.isArray(res?.rows)
+        ? res.rows.map((r, idx) => ({
+            id: r.id || `row-${Date.now()}-${idx}`,
+            rowNumber: typeof r.rowNumber === 'number' ? r.rowNumber : idx + 1,
+            date: String(r.date ?? ''),
+            description: String(r.description ?? ''),
+            debit: String(r.debit ?? ''),
+            credit: String(r.credit ?? ''),
+            balance: String(r.balance ?? ''),
+            otherNumbers: String(r.otherNumbers ?? ''),
+            confidence: typeof r.confidence === 'number' ? r.confidence : 0,
+            containsHandwriting: Boolean(r.containsHandwriting),
+          }))
+        : [];
 
-      if (!res.isPassbookDetected || !res.rows || res.rows.length === 0) {
+      setScanResult(res);
+      setRows(safeRows);
+
+      if (!res?.isPassbookDetected || safeRows.length === 0) {
         setError(
-          res.notes ||
+          res?.notes ||
             'Could not detect structured transaction rows in this image. Ensure the table is clearly framed and upright.'
         );
         return;
       }
 
-      const numericFieldCount = res.rows.reduce((acc, r) => {
+      const numericFieldCount = safeRows.reduce((acc, r) => {
         let count = 0;
         if (r.debit) count++;
         if (r.credit) count++;
@@ -162,9 +177,9 @@ export function PassbookScannerView({
       }, 0);
 
       onSuccess(
-        `${res.rows.length} passbook rows (${numericFieldCount} numeric fields)`,
+        `${safeRows.length} passbook rows (${numericFieldCount} numeric fields)`,
         numericFieldCount,
-        res.overallConfidence
+        typeof res.overallConfidence === 'number' ? res.overallConfidence : 0
       );
     } catch (err) {
       setError(

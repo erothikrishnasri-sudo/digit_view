@@ -1,9 +1,9 @@
-import { useCallback, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import { Menu, PenTool } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertCircle, Menu, PenTool } from 'lucide-react';
 import { AboutView } from './components/AboutView';
 import { DashboardView } from './components/DashboardView';
 import { DrawRecognizeView } from './components/DrawRecognizeView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { HistoryView } from './components/HistoryView';
 import { ImageRecognitionView } from './components/ImageRecognitionView';
 import { PassbookScannerView } from './components/PassbookScannerView';
@@ -13,6 +13,7 @@ import type {
   EvaluationState,
   RecognitionHistoryItem,
 } from './types/recognition';
+import { type BackendHealthStatus, checkBackendHealth } from './utils/apiClient';
 
 const SECTION_TITLES: Record<AppSection, string> = {
   dashboard: 'Dashboard',
@@ -36,6 +37,21 @@ export default function App() {
     totalUnits: 0,
     lastBenchmarkAt: null,
   });
+
+  // Non-blocking background backend health check so UI always renders immediately
+  const [backendStatus, setBackendStatus] = useState<BackendHealthStatus | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    checkBackendHealth().then((status) => {
+      if (mounted) {
+        setBackendStatus(status);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const recordRecognition = useCallback(
     (
@@ -113,7 +129,7 @@ export default function App() {
                 /
               </span>
               <span className="font-display font-semibold text-slate-900 truncate">
-                {SECTION_TITLES[activeSection]}
+                {SECTION_TITLES[activeSection] || 'Dashboard'}
               </span>
             </div>
           </div>
@@ -141,63 +157,84 @@ export default function App() {
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1320px] w-full mx-auto">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeSection}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1320px] w-full mx-auto space-y-6">
+          {backendStatus && (!backendStatus.reachable || !backendStatus.apiConfigured) && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-xs sm:text-sm text-amber-900"
             >
-              {activeSection === 'dashboard' && (
-                <DashboardView
-                  totalImagesProcessed={totalImagesProcessed}
-                  totalDigitsRecognized={totalDigitsRecognized}
-                  evaluation={evaluation}
-                  history={history}
-                  onNavigate={setActiveSection}
-                  onRecordEvaluation={recordEvaluation}
-                />
-              )}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" aria-hidden="true" />
+                <span>
+                  {backendStatus.message ||
+                    'Recognition backend is temporarily unavailable. Dashboard and local tools remain active.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  checkBackendHealth().then(setBackendStatus);
+                }}
+                className="px-3 py-1 rounded-md bg-white border border-amber-300 text-xs font-medium text-amber-900 hover:bg-amber-100 transition-colors whitespace-nowrap"
+              >
+                Retry Connection
+              </button>
+            </div>
+          )}
 
-              {activeSection === 'draw' && (
-                <DrawRecognizeView
-                  onSuccess={(summary, count, confidence) =>
-                    recordRecognition('canvas', summary, count, confidence)
-                  }
-                  onVerifyAccuracy={handleCanvasVerify}
-                />
-              )}
+          <ErrorBoundary
+            key={activeSection}
+            fallbackTitle={`Error loading ${SECTION_TITLES[activeSection] || 'section'}`}
+            resetLabel="Return to Dashboard"
+            onReset={() => setActiveSection('dashboard')}
+          >
+            {activeSection === 'dashboard' && (
+              <DashboardView
+                totalImagesProcessed={totalImagesProcessed}
+                totalDigitsRecognized={totalDigitsRecognized}
+                evaluation={evaluation}
+                history={history}
+                onNavigate={setActiveSection}
+                onRecordEvaluation={recordEvaluation}
+              />
+            )}
 
-              {activeSection === 'image' && (
-                <ImageRecognitionView
-                  onSuccess={(mode, summary, count, confidence) =>
-                    recordRecognition(mode, summary, count, confidence)
-                  }
-                />
-              )}
+            {activeSection === 'draw' && (
+              <DrawRecognizeView
+                onSuccess={(summary, count, confidence) =>
+                  recordRecognition('canvas', summary, count, confidence)
+                }
+                onVerifyAccuracy={handleCanvasVerify}
+              />
+            )}
 
-              {activeSection === 'passbook' && (
-                <PassbookScannerView
-                  onSuccess={(summary, count, confidence) =>
-                    recordRecognition('passbook', summary, count, confidence)
-                  }
-                  onRecordEvaluation={recordEvaluation}
-                />
-              )}
+            {activeSection === 'image' && (
+              <ImageRecognitionView
+                onSuccess={(mode, summary, count, confidence) =>
+                  recordRecognition(mode, summary, count, confidence)
+                }
+              />
+            )}
 
-              {activeSection === 'history' && (
-                <HistoryView
-                  history={history}
-                  onClearHistory={() => setHistory([])}
-                  onNavigate={setActiveSection}
-                />
-              )}
+            {activeSection === 'passbook' && (
+              <PassbookScannerView
+                onSuccess={(summary, count, confidence) =>
+                  recordRecognition('passbook', summary, count, confidence)
+                }
+                onRecordEvaluation={recordEvaluation}
+              />
+            )}
 
-              {activeSection === 'about' && <AboutView />}
-            </motion.div>
-          </AnimatePresence>
+            {activeSection === 'history' && (
+              <HistoryView
+                history={history}
+                onClearHistory={() => setHistory([])}
+                onNavigate={setActiveSection}
+              />
+            )}
+
+            {activeSection === 'about' && <AboutView />}
+          </ErrorBoundary>
         </main>
       </div>
     </div>

@@ -6,6 +6,50 @@ import type {
 
 const ALLOWED_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'bmp', 'webp']);
 
+export interface BackendHealthStatus {
+  reachable: boolean;
+  apiConfigured: boolean;
+  message?: string;
+}
+
+export async function checkBackendHealth(): Promise<BackendHealthStatus> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 4000);
+  try {
+    const response = await fetch('/api/health', {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      return {
+        reachable: false,
+        apiConfigured: false,
+        message: `Recognition backend returned HTTP ${response.status}.`,
+      };
+    }
+    const data = (await response.json().catch(() => ({}))) as {
+      ok?: boolean;
+      apiConfigured?: boolean;
+    };
+    return {
+      reachable: Boolean(data?.ok ?? true),
+      apiConfigured: Boolean(data?.apiConfigured),
+      message: data?.apiConfigured
+        ? undefined
+        : 'AI recognition API key is not configured on the server.',
+    };
+  } catch {
+    return {
+      reachable: false,
+      apiConfigured: false,
+      message: 'Recognition backend is currently unreachable. Local canvas and preprocessing tools remain available.',
+    };
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 export function validateImageFile(file: File): string | null {
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
   const validMime =
@@ -66,11 +110,18 @@ export async function fetchUrlAsDataUrl(url: string): Promise<string> {
 }
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error(
+      'Unable to reach the recognition server. Check that the backend service is running.'
+    );
+  }
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
